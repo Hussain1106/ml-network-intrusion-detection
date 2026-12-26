@@ -1,0 +1,6 @@
+Model,Accuracy %,Weighted F1 %,Macro F1,Training time (min)
+Random Forest,99.8487,99.8515,0.8637,6.09
+XGBoost,99.8685,99.8724,0.9202,8.07
+LightGBM,99.8738,99.8774,0.8355,4.32
+MLP,97.4853,97.8097,0.7237,6.66
+Transformer,97.3851,97.8877,0.6849,8.99
