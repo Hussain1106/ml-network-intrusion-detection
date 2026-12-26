@@ -3,7 +3,7 @@
 Final Year Project — BCS (Honours), Abdul Wali Khan University Mardan
 
 **Group:** Muhammad Hussain, Sameer Gul, Zaid Ali
-**Supervisor:** Ms. Kiran
+**Supervisor:** Dr. Rahim
 
 ## Overview
 
