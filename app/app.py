@@ -18,6 +18,36 @@ def load_assets():
 
 
 model, scaler, features, classes = load_assets()
+benign_stats = json.loads((BASE / "benign_stats.json").read_text())
+
+ATTACK_INFO = {
+    "BENIGN": "Normal traffic. No attack pattern found.",
+    "Bot": "Botnet traffic: an infected computer controlled remotely by an attacker, often sending periodic beacon signals to a command server.",
+    "DDoS": "Distributed Denial of Service: many machines flood the target with traffic so real users cannot reach it.",
+    "DoS GoldenEye": "Denial of Service using the GoldenEye tool: many HTTP requests exhaust the web server.",
+    "DoS Hulk": "Denial of Service using the Hulk tool: floods a web server with unique HTTP requests to bypass caching and exhaust it.",
+    "DoS Slowhttptest": "Slow HTTP attack: sends requests very slowly to keep server connections busy for a long time.",
+    "DoS slowloris": "Slowloris attack: opens many connections and sends partial requests slowly, tying up the server.",
+    "FTP-Patator": "Brute-force attack on FTP login: repeatedly guessing username and password.",
+    "Heartbleed": "Exploits the OpenSSL Heartbleed bug to leak memory from the server, possibly including passwords and keys.",
+    "PortScan": "Reconnaissance: scanning many ports to find open services that can be attacked later.",
+    "SSH-Patator": "Brute-force attack on SSH login: repeatedly guessing username and password.",
+    "Web Attack - Brute Force": "Repeated login attempts on a web application to guess credentials.",
+    "Web Attack - Sql Injection": "Injecting SQL code into a web form to read or change the database behind the website.",
+    "Web Attack - XSS": "Cross-Site Scripting: injecting malicious script into a web page so it runs in other users' browsers.",
+}
+
+
+def explain_row(raw_row, scaled_row):
+    """Top features that differ most from normal (BENIGN) traffic."""
+    diffs = []
+    for f in features:
+        median = benign_stats[f]["median"]
+        std = benign_stats[f]["std"] or 1
+        z = abs((raw_row[f] - median) / std)
+        diffs.append((f, raw_row[f], median, z))
+    diffs.sort(key=lambda x: x[3], reverse=True)
+    return diffs[:5]
 
 st.set_page_config(page_title="NIDS - Network Intrusion Detection", layout="wide")
 st.title("Network Intrusion Detection System")
@@ -67,6 +97,48 @@ if df is not None:
 
         st.subheader("Results")
         st.dataframe(results, use_container_width=True)
+
+        st.subheader("Why? Detailed explanation")
+        st.write(
+            "Pick a row to see what the attack is and which values made the "
+            "model flag it, compared with normal (BENIGN) traffic."
+        )
+        attack_rows = results[results["Prediction"] != "BENIGN"].index.tolist()
+        default_row = attack_rows[0] if attack_rows else 0
+        row_no = st.number_input(
+            "Row number", min_value=0, max_value=len(results) - 1, value=int(default_row)
+        )
+        pred = results.loc[row_no, "Prediction"]
+        conf = results.loc[row_no, "Confidence %"]
+        st.markdown(f"**Prediction: {pred}** (confidence {conf}%)")
+        st.write(ATTACK_INFO.get(pred, ""))
+        raw = df[features].apply(pd.to_numeric, errors="coerce").fillna(0)
+        if already_scaled:
+            st.info(
+                "Explanation of feature values is available for raw (unscaled) "
+                "uploads. Upload the raw CSV to see which values differ from normal."
+            )
+        else:
+            top = explain_row(raw.iloc[row_no], X.iloc[row_no])
+            exp = pd.DataFrame(
+                [
+                    {
+                        "Feature": f,
+                        "This flow": round(float(v), 2),
+                        "Normal (median)": round(float(m), 2),
+                        "How unusual (z)": round(float(z), 2),
+                    }
+                    for f, v, m, z in top
+                ]
+            )
+            st.write("Top values that differ most from normal traffic:")
+            st.dataframe(exp, use_container_width=True)
+            st.caption(
+                "Higher 'How unusual' means the value is further from normal "
+                "traffic. These are the main reasons the model flagged this flow, "
+                "in the same spirit as the DiCE counterfactual analysis in the research."
+            )
+
         st.download_button(
             "Download results CSV",
             results.to_csv(index=False),
