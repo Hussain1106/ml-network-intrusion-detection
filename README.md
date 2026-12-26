@@ -37,6 +37,8 @@ deployed on a live network.
 | MLP | 97.4853 | 97.8097 | 0.7237 | 6.66 |
 | Transformer | 97.3851 | 97.8877 | 0.6849 | 8.99 |
 
+![Model comparison — Accuracy and Macro F1](model_comparison.png)
+
 Tree models outperformed the neural models on this tabular dataset. XGBoost achieved
 the best Macro F1, meaning it handled the rare attack classes best overall.
 
