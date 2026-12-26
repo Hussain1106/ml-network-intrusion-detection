@@ -5,6 +5,8 @@ Final Year Project — BCS (Honours), Abdul Wali Khan University Mardan
 **Group:** Muhammad Hussain, Sameer Gul, Zaid Ali
 **Supervisor:** Dr. Rahim
 
+**Live demo:** https://nids-hussain.streamlit.app — upload a flow CSV or try the sample data. The Streamlit app in `app/` runs the trained XGBoost model.
+
 ## Overview
 
 This project detects and classifies network intrusions using machine learning on the
