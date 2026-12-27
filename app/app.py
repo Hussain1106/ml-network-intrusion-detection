@@ -4,6 +4,7 @@ from pathlib import Path
 
 import joblib
 import pandas as pd
+import altair as alt
 import streamlit as st
 
 BASE = Path(__file__).parent
@@ -18,7 +19,7 @@ def load_assets():
     return model, scaler, features, classes
 
 
-with st.spinner("Model load ho raha hai, please wait..."):
+with st.spinner("Loading model, please wait..."):
     model, scaler, features, classes = load_assets()
 benign_stats = json.loads((BASE / "benign_stats.json").read_text())
 
@@ -63,9 +64,9 @@ st.caption("Final Year Project - Muhammad Hussain, Sameer Gul, Zaid Ali | Superv
 
 with st.expander("Required CSV format"):
     st.write(
-        f"File CICIDS2017 format mein honi chahiye aur is mein **{len(features)} required columns** hon. "
-        "Label column optional hai - agar ho to Actual Label bhi dikhega. "
-        "Scaled ya raw, app khud pehchan legi."
+        f"The file must be in CICIDS2017 format with **{len(features)} required columns**. "
+        "The Label column is optional - if present, the Actual Label is shown too. "
+        "Scaled or raw, the app detects it automatically."
     )
     st.download_button(
         "Download sample CSV",
@@ -89,11 +90,11 @@ if uploaded is not None:
     try:
         new_df = pd.read_csv(uploaded)
     except Exception:
-        st.error("Ye file parhi nahi ja saki. Barah-e-karam sahi CSV file upload karein.")
+        st.error("This file could not be read. Please upload a valid CSV file.")
         new_df = None
     if new_df is not None:
         if new_df.empty:
-            st.error("Ye CSV khaali hai. Is mein koi row nahi hai.")
+            st.error("This CSV is empty. It has no rows.")
         else:
             st.session_state["uploaded_df"] = new_df
             df = new_df
@@ -107,7 +108,7 @@ if df is not None:
     missing = [f for f in features if f not in df.columns]
     if missing:
         st.error(
-            "Ye CSV required format mein nahi hai. Missing columns: "
+            "This CSV is not in the required format. Missing columns: "
             + ", ".join(missing[:10])
             + (" ..." if len(missing) > 10 else "")
         )
@@ -116,10 +117,10 @@ if df is not None:
         bad = int(raw.isna().sum().sum())
         raw = raw.fillna(0)
         if bad:
-            st.warning(f"{bad} values number nahi theen, unhein 0 maan liya gaya hai.")
+            st.warning(f"{bad} values were not numbers and were treated as 0.")
         scaled = looks_scaled(raw)
         X = raw if scaled else pd.DataFrame(scaler.transform(raw), columns=features)
-        with st.spinner("Flows analyze ho rahe hain..."):
+        with st.spinner("Analyzing flows..."):
             proba = model.predict_proba(X)
         pred_idx = proba.argmax(axis=1)
         results = pd.DataFrame(
@@ -141,8 +142,20 @@ if df is not None:
         c4.metric("🚨 Attack Rate", f"{rate:.1f}%")
 
         st.subheader("Attack types")
-        counts = results["Prediction"].value_counts()
-        st.bar_chart(counts)
+        counts = results["Prediction"].value_counts().rename_axis("Prediction").reset_index(name="Count")
+        chart = (
+            alt.Chart(counts)
+            .mark_bar()
+            .encode(
+                x=alt.X("Prediction:N", sort="-y", axis=alt.Axis(labelAngle=-30, title=None)),
+                y=alt.Y("Count:Q", scale=alt.Scale(domain=[0, int(counts["Count"].max()) * 1.15 + 1]), title="Flows"),
+                color=alt.condition(alt.datum.Prediction == "BENIGN", alt.value("#2ea043"), alt.value("#f85149")),
+                tooltip=["Prediction", "Count"],
+            )
+        )
+        st.altair_chart(chart, use_container_width=True)
+        if len(results) == 206:
+            st.caption("Sample data is class-balanced for demonstration, so the attack rate does not represent real network traffic.")
 
         st.subheader("Results")
         only_attacks = st.checkbox("Show attacks only", value=False)
@@ -156,7 +169,7 @@ if df is not None:
             view = view[view["Prediction"] == type_filter]
         view = view.head(500)
         if len(results) > 500:
-            st.caption("Pehli 500 rows dikhai ja rahi hain. Poora result download karein.")
+            st.caption("Showing the first 500 rows. Download the full result below.")
 
         def highlight(row):
             if row["Prediction"] == "BENIGN":
@@ -164,7 +177,18 @@ if df is not None:
             return ["background-color: rgba(248, 81, 73, 0.18)"] * len(row)
 
         styled = view.style.apply(highlight, axis=1).format({"Confidence %": "{:.2f}"})
-        st.dataframe(styled, use_container_width=True, hide_index=True)
+        st.dataframe(
+            styled,
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                "Row": st.column_config.NumberColumn("Row", width="small"),
+                "Prediction": st.column_config.TextColumn("Prediction", width="medium"),
+                "Confidence %": st.column_config.NumberColumn("Confidence %", format="%.2f", width="small"),
+                "Actual Label": st.column_config.TextColumn("Actual Label", width="medium"),
+            },
+        )
+        st.caption("Note on confidence: XGBoost probabilities on this dataset are often near 100% because most attack patterns are very distinct from normal traffic. Treat 100.00 as 'very confident', not as a guarantee; the Monte Carlo Dropout analysis in the research measures true uncertainty.")
 
         st.subheader("Why? Detailed explanation")
         st.write("Pick a row to see what the attack is and which values made the model flag it, compared with normal (BENIGN) traffic.")
@@ -179,7 +203,7 @@ if df is not None:
         st.write(info)
         st.write(f"**Recommended action:** {action}")
         if scaled:
-            st.info("Feature-level explanation raw (unscaled) CSV par milti hai. Normal CICIDS2017 CSV upload karein.")
+            st.info("Feature-level explanation needs a raw (unscaled) CSV. Please upload a normal CICIDS2017 CSV.")
         else:
             top = explain_row(raw.iloc[row_no])
             exp = pd.DataFrame(
@@ -195,7 +219,16 @@ if df is not None:
             )
             st.write("Top values that differ most from normal traffic:")
             st.dataframe(exp, use_container_width=True, hide_index=True)
-            st.bar_chart(exp.set_index("Feature")["How unusual (z)"])
+            exp_chart = (
+                alt.Chart(exp)
+                .mark_bar(color="#1d5c99")
+                .encode(
+                    x=alt.X("Feature:N", sort="-y", axis=alt.Axis(labelAngle=-30, title=None)),
+                    y=alt.Y("How unusual (z):Q", scale=alt.Scale(domain=[0, float(exp["How unusual (z)"].max()) * 1.15 + 0.1]), title="How unusual (z)"),
+                    tooltip=["Feature", "This flow", "Normal (median)", "How unusual (z)"],
+                )
+            )
+            st.altair_chart(exp_chart, use_container_width=True)
             st.caption("Higher 'How unusual' means the value is further from normal traffic. These are the main reasons the model flagged this flow, in the same spirit as the DiCE counterfactual analysis in the research.")
 
         download = results.copy()
@@ -221,10 +254,10 @@ with st.expander("Model performance"):
         columns=["Model", "Accuracy", "Macro F1"],
     )
     st.dataframe(perf, use_container_width=True, hide_index=True)
-    st.write("Monte Carlo Dropout: coverage 0.9 par accuracy 0.999889. DiCE: 9/9 valid counterfactuals, average 2.33 of 40 features changed.")
+    st.write("Monte Carlo Dropout: accuracy 0.999889 at 0.9 coverage. DiCE: 9/9 valid counterfactuals, average 2.33 of 40 features changed.")
 
 st.caption(
-    "Limitations: Model CICIDS2017 dataset par trained hai, is liye real network traffic par results traffic type ke hisaab se change ho sakte hain. "
-    "Privacy: uploaded file sirf prediction ke liye use hoti hai aur permanently save nahi ki jati."
+    "Limitations: The model is trained on the CICIDS2017 dataset, so results on real network traffic may vary with traffic type. "
+    "Privacy: uploaded files are used only for prediction and are not stored permanently."
 )
 st.caption("Muhammad Hussain, Sameer Gul, Zaid Ali | Supervisor: Dr. Rahim | Abdul Wali Khan University Mardan | 2026")
