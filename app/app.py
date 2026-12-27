@@ -222,12 +222,22 @@ if df is not None:
                 ]
             )
             st.write("Top values that differ most from normal traffic:")
-            st.dataframe(exp, use_container_width=True, hide_index=True)
+            st.dataframe(
+                exp,
+                width=760,
+                hide_index=True,
+                column_config={
+                    "Feature": st.column_config.TextColumn("Feature", width="medium"),
+                    "This flow": st.column_config.NumberColumn("This flow", width="small"),
+                    "Normal (median)": st.column_config.NumberColumn("Normal (median)", width="small"),
+                    "How unusual (z)": st.column_config.NumberColumn("How unusual (z)", width="small"),
+                },
+            )
             exp_chart = (
                 alt.Chart(exp)
                 .mark_bar(color="#1d5c99")
                 .encode(
-                    x=alt.X("Feature:N", sort="-y", axis=alt.Axis(labelAngle=-30, title=None)),
+                    x=alt.X("Feature:N", sort="-y", axis=alt.Axis(labelAngle=-40, labelLimit=240, title=None)),
                     y=alt.Y("How unusual (z):Q", scale=alt.Scale(domain=[0, float(exp["How unusual (z)"].max()) * 1.15 + 0.1]), title="How unusual (z)"),
                     tooltip=["Feature", "This flow", "Normal (median)", "How unusual (z)"],
                 )
