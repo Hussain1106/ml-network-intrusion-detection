@@ -143,11 +143,15 @@ if df is not None:
 
         st.subheader("Attack types")
         counts = results["Prediction"].value_counts().rename_axis("Prediction").reset_index(name="Count")
+        counts["Short"] = counts["Prediction"].str.replace("Web Attack - ", "Web: ", regex=False)
+        order = (["BENIGN"] if "BENIGN" in counts["Prediction"].values else []) + counts[counts["Prediction"] != "BENIGN"].sort_values("Count", ascending=False)["Short"].tolist()
+        counts["Short"] = pd.Categorical(counts["Short"], categories=order, ordered=True)
+        counts = counts.sort_values("Short")
         chart = (
             alt.Chart(counts)
             .mark_bar()
             .encode(
-                x=alt.X("Prediction:N", sort="-y", axis=alt.Axis(labelAngle=-30, title=None)),
+                x=alt.X("Short:N", sort=order, axis=alt.Axis(labelAngle=-40, labelLimit=220, title=None)),
                 y=alt.Y("Count:Q", scale=alt.Scale(domain=[0, int(counts["Count"].max()) * 1.15 + 1]), title="Flows"),
                 color=alt.condition(alt.datum.Prediction == "BENIGN", alt.value("#2ea043"), alt.value("#f85149")),
                 tooltip=["Prediction", "Count"],
@@ -179,7 +183,7 @@ if df is not None:
         styled = view.style.apply(highlight, axis=1).format({"Confidence %": "{:.2f}"})
         st.dataframe(
             styled,
-            use_container_width=True,
+            width=760,
             hide_index=True,
             column_config={
                 "Row": st.column_config.NumberColumn("Row", width="small"),
