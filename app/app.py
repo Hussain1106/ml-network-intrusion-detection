@@ -65,10 +65,18 @@ already_scaled = st.checkbox(
 
 df = None
 if uploaded is not None:
-    df = pd.read_csv(uploaded)
+    st.session_state["uploaded_df"] = pd.read_csv(uploaded)
+    st.session_state["sample_mode"] = False
+    df = st.session_state["uploaded_df"]
 elif use_sample:
     df = pd.read_csv(BASE / "sample_demo.csv")
     already_scaled = True
+    st.session_state["uploaded_df"] = df
+    st.session_state["sample_mode"] = True
+elif "uploaded_df" in st.session_state:
+    df = st.session_state["uploaded_df"]
+    if st.session_state.get("sample_mode"):
+        already_scaled = True
 
 if df is not None:
     missing = [f for f in features if f not in df.columns]
