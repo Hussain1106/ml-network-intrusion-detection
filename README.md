@@ -80,6 +80,10 @@ DiCE explains why the model called traffic an attack; it does not prevent attack
   square-root-capped weights with clipped scaled features fixed it.
 - Fitting preprocessing on training data only avoids test-data leakage.
 
+## Training code
+
+The full training pipeline is in [`training/train.py`](training/train.py): data cleaning, correlation filter, top-40 feature selection, scaling, all five models, Monte Carlo Dropout and DiCE. It was run on Kaggle with the `chethuhn/network-intrusion-dataset` CICIDS2017 dataset attached. Dependencies are in `training/requirements.txt`.
+
 ## References
 
 - CICIDS2017 dataset: Canadian Institute for Cybersecurity
