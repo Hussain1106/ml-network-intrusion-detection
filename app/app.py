@@ -97,12 +97,18 @@ if uploaded is not None:
             st.error("This CSV is empty. It has no rows.")
         else:
             st.session_state["uploaded_df"] = new_df
+            st.session_state["data_source"] = "upload"
             df = new_df
 elif use_sample:
     df = pd.read_csv(BASE / "sample_raw.csv")
     st.session_state["uploaded_df"] = df
-elif "uploaded_df" in st.session_state:
+    st.session_state["data_source"] = "sample"
+elif "uploaded_df" in st.session_state and st.session_state.get("data_source") == "sample":
     df = st.session_state["uploaded_df"]
+elif "uploaded_df" in st.session_state and uploaded is None:
+    # Uploaded file was removed: clear old results and any error banner.
+    del st.session_state["uploaded_df"]
+    st.session_state["data_source"] = None
 
 if df is not None:
     missing = [f for f in features if f not in df.columns]
@@ -119,6 +125,7 @@ if df is not None:
         if bad:
             st.warning(f"{bad} values were not numbers and were treated as 0.")
         scaled = looks_scaled(raw)
+        st.caption("Detected: already-scaled data" if scaled else "Detected: raw data")
         X = raw if scaled else pd.DataFrame(scaler.transform(raw), columns=features)
         with st.spinner("Analyzing flows..."):
             proba = model.predict_proba(X)
@@ -158,7 +165,7 @@ if df is not None:
             )
         )
         st.altair_chart(chart, use_container_width=True)
-        if len(results) == 206:
+        if st.session_state.get("data_source") == "sample":
             st.caption("Sample data is class-balanced for demonstration, so the attack rate does not represent real network traffic.")
 
         st.subheader("Results")
